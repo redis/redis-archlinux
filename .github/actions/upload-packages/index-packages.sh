@@ -25,6 +25,18 @@ else
   done
 fi
 
+# A bad signature would otherwise only show up when users install
+keyring=$(mktemp)
+trap 'rm -f "$keyring"' EXIT
+if [[ -n ${KMS_KEY_ID:-} ]]; then
+  gpg --dearmor < "$KMS_PUBLIC_KEY" > "$keyring"
+else
+  gpg --export ${GPG_ID:+"$GPG_ID"} > "$keyring"
+fi
+for package in "${packages[@]}"; do
+  gpgv --keyring "$keyring" "$package.sig" "$package"
+done
+
 # repo-add needs pacman tooling but no secrets, so only this step runs in the Arch container.
 docker run --rm --user "$(id -u):$(id -g)" -v "$repo_dir:/repo" -w /repo archlinux:base \
   repo-add --nocolor "$repo_name.db.tar.gz" "${packages[@]}"
