@@ -97,8 +97,11 @@ jobs:
 
       - name: Check release handle tag
         if: steps.parse-handle.outputs.release_tag != github.event.inputs.release_tag
+        env:
+          HANDLE_RELEASE_TAG: ${{ steps.parse-handle.outputs.release_tag }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
         run: |
-          echo "::error::release_handle was built for '${{ steps.parse-handle.outputs.release_tag }}', not '${{ github.event.inputs.release_tag }}'"
+          echo "::error::release_handle was built for '$HANDLE_RELEASE_TAG', not '$RELEASE_TAG'"
           exit 1
 
       # Only a release was built from a committed recipe. Handles from before

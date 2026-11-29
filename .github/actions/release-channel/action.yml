@@ -38,4 +38,4 @@ runs:
         RELEASE_TYPE: ${{ inputs.release_type }}
         RUN_TYPE: ${{ inputs.run_type }}
       run: |
-        ${{ github.action_path }}/release-channel.sh "$RELEASE_TAG" "$RELEASE_TYPE" "$RUN_TYPE" | tee -a "$GITHUB_OUTPUT"
+        "$GITHUB_ACTION_PATH/release-channel.sh" "$RELEASE_TAG" "$RELEASE_TYPE" "$RUN_TYPE" | tee -a "$GITHUB_OUTPUT"
