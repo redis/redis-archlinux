@@ -65,12 +65,14 @@ sha512sums=('7ba9da7d5632655649ca9f4d178d4a3e42cbf07a102ad60d5139b8a43eba6462002
             'a14c884985542b876f715fc1ef1b6d1fff103d8979c0ccff2f523f48677f6d23594b43d5f88a571351dc5eaeefa3a3fc9be3fc48898be57a2160b82250b47bbc')
 
 prepare() {
-  local workspace
+  local workspace svs
   export CARGO_HOME="$srcdir/cargo-home"
   install -Dm755 "$srcdir/redis-cargo-frozen" "$srcdir/redis-build-tools/cargo"
+  svs=$srcdir/$pkgname-$_tag/modules/redisearch/src/deps/ScalableVectorSearch
+  # RediSearch up to 8.12 nests SVS in its VectorSimilarity submodule
+  [[ -d $svs ]] || svs=$srcdir/$pkgname-$_tag/modules/redisearch/src/deps/VectorSimilarity/deps/ScalableVectorSearch
   # Local FetchContent overrides bypass upstream's dependency patch step
-  patch -Np1 -d "$srcdir/tomlplusplus-$_tomlplusplusver" < \
-    "$srcdir/$pkgname-$_tag/modules/redisearch/src/deps/VectorSimilarity/deps/ScalableVectorSearch/cmake/patches/tomlplusplus_v330.patch"
+  patch -Np1 -d "$srcdir/tomlplusplus-$_tomlplusplusver" < "$svs/cmake/patches/tomlplusplus_v330.patch"
   cd "$pkgname-$_tag"
   patch -Np1 < ../redis.conf-sane-defaults.patch
   # Fetch locked Rust dependencies now so build() can run offline
