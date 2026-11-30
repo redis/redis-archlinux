@@ -17,9 +17,6 @@ outputs:
   repo_name:
     description: "pacman repository name"
     value: ${{ steps.resolve.outputs.repo_name }}
-  secret_suffix:
-    description: "Suffix of the ARCH_S3_* secrets for this channel"
-    value: ${{ steps.resolve.outputs.secret_suffix }}
   s3_prefix:
     description: "S3 key prefix of the repository"
     value: ${{ steps.resolve.outputs.s3_prefix }}
@@ -41,4 +38,4 @@ runs:
         RELEASE_TYPE: ${{ inputs.release_type }}
         RUN_TYPE: ${{ inputs.run_type }}
       run: |
-        ${{ github.action_path }}/release-channel.sh "$RELEASE_TAG" "$RELEASE_TYPE" "$RUN_TYPE" | tee -a "$GITHUB_OUTPUT"
+        "$GITHUB_ACTION_PATH/release-channel.sh" "$RELEASE_TAG" "$RELEASE_TYPE" "$RUN_TYPE" | tee -a "$GITHUB_OUTPUT"
