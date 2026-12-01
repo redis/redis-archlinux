@@ -15,11 +15,14 @@ inputs:
     description: "pacman repository name"
     required: true
   GPG_KEY:
-    description: "GPG signing key"
-    required: true
+    description: "GPG signing key, unused when ARCH_KMS_KEY_ID is set"
+    required: false
   GPG_PASSWORD:
-    description: "GPG password"
-    required: true
+    description: "GPG password, unused when ARCH_KMS_KEY_ID is set"
+    required: false
+  ARCH_KMS_KEY_ID:
+    description: "AWS KMS key that signs the packages instead of the GPG key. Its public key is keys/<repo_name>.asc"
+    required: false
   ARCH_S3_BUCKET:
     description: "S3 bucket to upload to"
     required: true
@@ -43,25 +46,39 @@ runs:
   steps:
     - name: Validate inputs
       shell: bash
+      env:
+        RUN_ID: ${{ inputs.run_id }}
+        REPO_NAME: ${{ inputs.repo_name }}
+        S3_BUCKET: ${{ inputs.ARCH_S3_BUCKET }}
+        S3_REGION: ${{ inputs.ARCH_S3_REGION }}
+        S3_IAM_ARN: ${{ inputs.ARCH_S3_IAM_ARN }}
+        KMS_KEY_ID: ${{ inputs.ARCH_KMS_KEY_ID }}
+        GPG_KEY: ${{ inputs.GPG_KEY }}
+        GPG_PASSWORD: ${{ inputs.GPG_PASSWORD }}
       run: |
-        if [ -z "${{ inputs.run_id }}" ]; then
+        if [ -z "$RUN_ID" ]; then
           echo "Missing required input: run_id"
           exit 1
         fi
-        if [ -z "${{ inputs.ARCH_S3_BUCKET }}" ] || [ -z "${{ inputs.ARCH_S3_REGION }}" ]; then
+        if [ -z "$S3_BUCKET" ] || [ -z "$S3_REGION" ]; then
           echo "Missing required inputs for S3 bucket and region"
           exit 1
         fi
-        if [ -z "${{ inputs.ARCH_S3_IAM_ARN }}" ]; then
+        if [ -z "$S3_IAM_ARN" ]; then
           echo "Missing required input: ARCH_S3_IAM_ARN"
           exit 1
         fi
         # pacman rejects unsigned packages under the SigLevel users are told to set.
-        if [ -z "${{ inputs.GPG_KEY }}" ] || [ -z "${{ inputs.GPG_PASSWORD }}" ]; then
-          echo "::error::GPG key and password are required to sign packages"
+        if [ -n "$KMS_KEY_ID" ]; then
+          if [ ! -f "keys/$REPO_NAME.asc" ]; then
+            echo "::error::keys/$REPO_NAME.asc is required to sign with KMS"
+            exit 1
+          fi
+        elif [ -z "$GPG_KEY" ] || [ -z "$GPG_PASSWORD" ]; then
+          echo "::error::A KMS key, or a GPG key and password, are required to sign packages"
           exit 1
         fi
-        echo "Will download artifacts from workflow with Run ID: ${{ inputs.run_id }}"
+        echo "Will download artifacts from workflow with Run ID: $RUN_ID"
 
     - name: Configure AWS Credentials
       uses: aws-actions/configure-aws-credentials@v6
@@ -78,6 +95,7 @@ runs:
         github-token: ${{ inputs.gh_token }}
 
     - name: Setup GPG key
+      if: inputs.ARCH_KMS_KEY_ID == ''
       shell: bash
       env:
         GPG_KEY: ${{ inputs.GPG_KEY }}
@@ -104,7 +122,9 @@ runs:
         RELEASE_TYPE: ${{ inputs.release_type }}
         S3_BUCKET: ${{ inputs.ARCH_S3_BUCKET }}
         S3_PREFIX: ${{ inputs.ARCH_S3_PREFIX }}
-      run: ${{ github.action_path }}/upload-packages.sh arch-x86_64
+        KMS_KEY_ID: ${{ inputs.ARCH_KMS_KEY_ID }}
+        KMS_PUBLIC_KEY: keys/${{ inputs.repo_name }}.asc
+      run: '"$GITHUB_ACTION_PATH/upload-packages.sh" arch-x86_64'
 
     - name: Create packages JSON output
       id: create-json
