@@ -131,6 +131,31 @@ jobs:
           ARCH_S3_IAM_ARN: ${{ vars.ARCH_S3_IAM_ARN }}
           ARCH_S3_PREFIX: ${{ steps.validate-inputs.outputs.s3_prefix }}
 
+      # The App bypasses the release branch rules, so only the version bump may go through it
+      - name: Check merge-back only updates the version
+        if: github.event.inputs.release_type == 'public'
+        env:
+          RELEASE_BRANCH: ${{ steps.ensure-branch.outputs.release_branch }}
+          VERSION_BRANCH: ${{ steps.ensure-branch.outputs.release_version_branch }}
+        run: |
+          # Ensure Release Branch fetched both and failed if the release branch had anything new
+          changed=$(git diff --name-only "origin/$RELEASE_BRANCH" "origin/$VERSION_BRANCH")
+          unexpected=$(grep -vxE 'PKGBUILD|\.SRCINFO' <<< "$changed" || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::$VERSION_BRANCH changes more than the version:"
+            echo "$unexpected"
+            exit 1
+          fi
+
+      - name: Create release App token
+        id: app-token
+        if: github.event.inputs.release_type == 'public'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Merge back to release branch
         id: merge-back
         # merge only public releases into mainline
@@ -139,7 +164,7 @@ jobs:
         with:
           from_branch: ${{ steps.ensure-branch.outputs.release_version_branch }}
           to_branch: ${{ steps.ensure-branch.outputs.release_branch }}
-          gh_token: ${{ secrets.GITHUB_TOKEN }}
+          gh_token: ${{ steps.app-token.outputs.token }}
 
       - name: Create version tag
         uses: redis-developer/redis-oss-release-automation/.github/actions/create-tag-verified@main
@@ -147,7 +172,7 @@ jobs:
         with:
           tag: v${{ github.event.inputs.release_tag }}
           ref: ${{ steps.merge-back.outputs.merge_commit_sha }}
-          gh_token: ${{ secrets.GITHUB_TOKEN }}
+          gh_token: ${{ steps.app-token.outputs.token }}
 
       # Internal releases without a requested channel have no success message
       - name: Send Success Slack notification
